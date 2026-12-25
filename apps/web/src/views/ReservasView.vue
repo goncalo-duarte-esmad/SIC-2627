@@ -4,6 +4,7 @@ import Navbar from '@/components/NavBar.vue' // Importação do novo componente
 import SectionMain from '@/components/SectionMain.vue'
 import ReservasList from '@/components/ReservasList.vue'
 import { useRoute } from 'vue-router'
+import api from '@/api/axios'
 
 const reservations = ref([])
 const nome_artista = ref(null)
@@ -12,8 +13,7 @@ const spots = ref([])
 const getReservations = async () => {
   const id_artista=route.params.id_artista
   try {
-    const res = await fetch(`http://localhost:3000/api/reservas/artista/${id_artista}`)
-    const data = await res.json()
+    const { data } = await api.get(`/reservas/artista/${id_artista}`)
     reservations.value = data.data
   } catch (error) {
     console.error('Error fetching reservations:', error)
@@ -21,10 +21,7 @@ const getReservations = async () => {
 }
 const getSpots = async () => {
   try{
-    const res = await fetch('http://localhost:3000/api/spots',{
-      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-    })
-    const data = await res.json()
+    const { data } = await api.get('/spots')
     spots.value = data.data
 
   } catch (error) {
@@ -40,15 +37,14 @@ const reservationsWithLocal = computed(() => {
 
     return {
       ...reserva,
-      spot_local: spot?.localizacao ?? 'Unknown'
+      spot_local: spot?.localizacao ?? reserva.spot_local
     }
   })
 })
 const getArtistaById = async () => {
   const id_artista=route.params.id_artista
   try {
-    const res=await fetch(`http://localhost:3000/api/artistas/${id_artista}`)
-    const data = await res.json()
+    const { data } = await api.get(`/artistas/${id_artista}`)
     nome_artista.value = data.data.nome_utilizador
   } catch (error) {
     console.error('Error fetching artist:', error)

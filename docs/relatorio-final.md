@@ -81,7 +81,7 @@ A prioridade vai de 1 a 5, tal como na primeira entrega. A coluna API mostra ond
 | RF20 | Relatórios de utilização, reservas e ocorrências | 3 | inspections | `GET /api/relatorios/utilizacao`, `/auditoria` |
 | RF21 | Configurar regras globais | 4 | spots | `PATCH /api/regras` |
 
-Todos estão implementados ao nível da API. **As aplicações web e mobile ainda não foram adaptadas** a duas mudanças: o formato do pedido de reserva e a exigência de token para consultar reservas. **[CONFIRMAR: atualizar se forem adaptadas antes da entrega.]**
+Todos estão implementados ao nível da API. A aplicação web foi adaptada e cobre o percurso do artista e a gestão da Autarquia: licenças, spots, regras e cancelamentos. Ficam só na API a validação de presenças, as penalizações, as notificações, os relatórios e a criação de contas internas. **A aplicação móvel não foi adaptada**: usa ainda o formato antigo do pedido de reserva.
 
 As notificações (RF14) ficam disponíveis para consulta na aplicação. Não há envio de push nem de email.
 
@@ -634,7 +634,7 @@ Os microserviços compensariam com várias equipas, vários municípios ou carga
 
 O teste mais importante envia 20 reservas simultâneas e sobrepostas, e exige exatamente uma aceite e 19 recusadas. Um teste em cada serviço confirma que o OpenAPI corresponde às rotas, para a documentação não ficar desatualizada.
 
-**Por testar:** o cluster MySQL, várias máquinas, carga até à saturação e as aplicações web e mobile com a nova API.
+**Por testar:** o cluster MySQL, várias máquinas, carga até à saturação e a aplicação móvel com a nova API. A aplicação web foi testada num browser, com um percurso automatizado do registo à revogação da licença, mas esse teste não faz parte do repositório.
 
 ## 10. Uso de inteligência artificial
 
@@ -690,7 +690,7 @@ O que se aprendeu:
 
 ### Trabalho futuro
 
-1. Adaptar as aplicações web e mobile à nova API.
+1. Adaptar a aplicação móvel à nova API e criar nela os ecrãs do fiscal.
 2. Testar o cluster MySQL e a stack em três máquinas.
 3. Cópias de segurança automáticas, com teste de reposição.
 4. Métricas, alertas e escala automática.

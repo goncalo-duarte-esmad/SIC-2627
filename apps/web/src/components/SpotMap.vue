@@ -68,6 +68,7 @@ import BaseIcon from '@/components/BaseIcon.vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import CardBox from '@/components/CardBox.vue'
+import api from '@/api/axios'
 
 const emit = defineEmits(['spot-selected'])
 
@@ -118,21 +119,13 @@ onMounted(async () => {
   const map = L.map('map').setView([41.1579, -8.6291], 13)
 
   L.tileLayer(
-    'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }
   ).addTo(map)
 
-  const token = localStorage.getItem('token')
-
-  const response = await fetch('http://localhost:3000/api/spots', {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  })
-
-  const spotsData = await response.json()
+  const { data: spotsData } = await api.get('/spots')
 
   spotsData.data.forEach((spot) => {
     const lat = Number(spot.latitude)

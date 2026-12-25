@@ -5,26 +5,22 @@ import ReservasList from '@/components/ReservasList.vue'
 import Navbar from '@/components/NavBar.vue'
 import SectionMain from '@/components/SectionMain.vue'
 import SpotMap from '@/components/SpotMap.vue'
+import api from '@/api/axios'
+import { useAuthStore } from '@/stores/auth'
+
+const isAdmin = useAuthStore().user?.tipo === 'admin'
 
 const selectedView = ref('map')
 const selectedSpotId = ref(null)
 const reservations = ref([])
 const spots = ref([])
 async function getReservations() {
-  const res = await fetch('http://localhost:3000/api/reservas/artista/me', {
-    headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-  })
-  if (res.status === 204) { reservations.value = []; return }
-  const data = await res.json()
-  console.log(data.data)
+  // A Autarquia vê todas as reservas; o artista, só as suas.
+  const { data } = await api.get(isAdmin ? '/reservas' : '/reservas/artista/me')
   reservations.value = data.data
 }
 async function getSpots() {
-  const res = await fetch('http://localhost:3000/api/spots', {
-    headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-  })
-  const data = await res.json()
-  console.log(data.data)
+  const { data } = await api.get('/spots')
   spots.value = data.data
 }
 onMounted(() => {
@@ -39,7 +35,7 @@ const reservationsWithLocal = computed(() => {
 
     return {
       ...reserva,
-      spot_local: spot?.localizacao ?? 'Unknown'
+      spot_local: spot?.localizacao ?? reserva.spot_local
     }
   })
 })
@@ -61,7 +57,7 @@ const reservationsWithLocal = computed(() => {
         ? 'border-teal-500 text-teal-600 dark:text-teal-400 dark:border-teal-400'
         : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'"
         @click="selectedView = 'Reservations';getReservations()">
-        My Reservations
+        {{ isAdmin ? 'Reservas' : 'My Reservations' }}
       </button>
     </div>
 

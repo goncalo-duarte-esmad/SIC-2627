@@ -18,7 +18,7 @@
         <div class="col-span-2">Início</div>
         <div class="col-span-2">Fim</div>
         <div class="col-span-2">Estado</div>
-        <div class="col-span-1 text-center" v-if="$route.path.startsWith('/Spots')">Ações</div>
+        <div class="col-span-1 text-center" v-if="comAcoes">Ações</div>
       </div>
 
       <!-- Rows -->
@@ -33,6 +33,7 @@
           <div class="md:col-span-3 text-sm text-gray-600 dark:text-gray-400 flex justify-between md:block">
             <span class="md:hidden text-xs font-bold uppercase text-gray-400">Data</span>
             {{ formatDate(reservation.data_evento) }}
+            <span v-if="isAdmin" class="block text-xs text-gray-400">{{ reservation.nome_artista }}</span>
           </div>
 
           <div class="md:col-span-2 text-sm text-gray-600 dark:text-gray-400 flex justify-between md:block">
@@ -57,15 +58,15 @@
             </span>
           </div>
 
-          <div class="md:col-span-1 flex justify-end md:justify-center gap-3 mt-2 md:mt-0"  v-if="$route.path.startsWith('/Spots')">
-            <button @click="openEdit(reservation)"
+          <div class="md:col-span-1 flex justify-end md:justify-center gap-3 mt-2 md:mt-0" v-if="comAcoes">
+            <button v-if="!isAdmin" @click="openEdit(reservation)"
               class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-teal-100 hover:text-teal-600 transition-colors dark:bg-slate-700 dark:text-gray-400 dark:hover:bg-teal-900/40 dark:hover:text-teal-400"
               title="Editar">
               <BaseIcon :path="mdiPencil" size="16" />
             </button>
             <button @click="openDelete(reservation)"
               class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-red-100 hover:text-red-600 transition-colors dark:bg-slate-700 dark:text-gray-400 dark:hover:bg-red-900/40 dark:hover:text-red-400"
-              title="Apagar">
+              title="Cancelar reserva">
               <BaseIcon :path="mdiTrashCan" size="16" />
             </button>
           </div>
@@ -79,7 +80,7 @@
 
     <!-- Edit Modal -->
     <Teleport to="body">
-      <div v-if="editModal.open" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      <div v-if="editModal.open" class="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-4"
         @click.self="editModal.open = false">
         <CardBox class="w-full max-w-md bg-white shadow-2xl dark:bg-slate-800">
           <h3 class="mb-4 text-xl font-light tracking-widest text-teal-600 dark:text-teal-400">EDITAR RESERVA</h3>
@@ -98,12 +99,12 @@
           <div class="grid grid-cols-2 gap-4 mb-6">
             <div>
               <label class="mb-1 block text-sm font-semibold text-gray-600 dark:text-gray-300">Início</label>
-              <input type="time" v-model="editForm.hora_inicio"
+              <input type="time" step="1800" v-model="editForm.hora_inicio"
                 class="w-full rounded border border-gray-300 p-2 text-sm focus:border-teal-500 focus:ring focus:ring-teal-500/30 dark:bg-slate-700 dark:border-slate-600 dark:text-white" />
             </div>
             <div>
               <label class="mb-1 block text-sm font-semibold text-gray-600 dark:text-gray-300">Fim</label>
-              <input type="time" v-model="editForm.hora_fim"
+              <input type="time" step="1800" v-model="editForm.hora_fim"
                 class="w-full rounded border border-gray-300 p-2 text-sm focus:border-teal-500 focus:ring focus:ring-teal-500/30 dark:bg-slate-700 dark:border-slate-600 dark:text-white" />
             </div>
           </div>
@@ -124,17 +125,23 @@
 
     <!-- Delete Modal -->
     <Teleport to="body">
-      <div v-if="deleteModal.open" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      <div v-if="deleteModal.open" class="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-4"
         @click.self="deleteModal.open = false">
         <CardBox class="w-full max-w-sm bg-white shadow-2xl dark:bg-slate-800">
-          <h3 class="mb-4 text-xl font-light tracking-widest text-teal-600 dark:text-teal-400">APAGAR RESERVA</h3>
+          <h3 class="mb-4 text-xl font-light tracking-widest text-teal-600 dark:text-teal-400">CANCELAR RESERVA</h3>
           <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">
-            Tens a certeza que queres apagar a reserva do
+            Tens a certeza que queres cancelar a reserva do
             <strong class="text-gray-700 dark:text-gray-200">Spot {{ deleteModal.reservation?.id_spot }}</strong>
             em <strong class="text-gray-700 dark:text-gray-200">{{ formatDate(deleteModal.reservation?.data_evento)
             }}</strong>?
             Esta ação não pode ser desfeita.
           </p>
+
+          <label v-if="isAdmin" class="mb-4 block">
+            <span class="mb-1 block text-sm font-semibold text-gray-600 dark:text-gray-300">Motivo (o artista vai recebê-lo)</span>
+            <input v-model.trim="motivo" maxlength="255" required
+              class="w-full rounded border border-gray-300 p-2 text-sm focus:border-teal-500 focus:ring focus:ring-teal-500/30 dark:bg-slate-700 dark:border-slate-600 dark:text-white" />
+          </label>
 
           <div v-if="deleteError"
             class="mb-4 rounded bg-red-500/10 border border-red-500/20 p-3 text-sm text-red-600 dark:text-red-400">
@@ -144,11 +151,11 @@
           <div class="flex justify-end gap-3">
             <button @click="deleteModal.open = false"
               class="rounded border border-gray-300 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 dark:border-slate-600 dark:text-gray-400 dark:hover:bg-slate-700">
-              Cancelar
+              Voltar
             </button>
             <button @click="confirmDelete"
               class="rounded bg-red-500 px-4 py-2 text-sm font-semibold text-white hover:bg-red-600">
-              Apagar
+              Cancelar reserva
             </button>
           </div>
         </CardBox>
@@ -158,16 +165,32 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import CardBox from '@/components/CardBox.vue'
 import BaseIcon from '@/components/BaseIcon.vue'
+import api from '@/api/axios'
+import { useAuthStore } from '@/stores/auth'
+import { mensagemDeErro } from '@/utils/erros'
 import { mdiPencil, mdiTrashCan } from '@mdi/js'
+
+const route = useRoute()
+const authStore = useAuthStore()
+const isAdmin = computed(() => authStore.user?.tipo === 'admin')
+const comAcoes = computed(() => route.name === 'spots')
+const motivo = ref('')
 
 const editModal = ref({ open: false, reservation: null })
 const deleteModal = ref({ open: false, reservation: null })
 const editForm = ref({ data_evento: '', hora_inicio: '', hora_fim: '' })
 const editError = ref('')
 const deleteError = ref('')
+defineProps({
+  reservations: {
+    type: Array,
+    default: () => [],
+  },
+})
 const emit = defineEmits(['updated'])
 
 function formatDate(dateStr) {
@@ -189,6 +212,7 @@ function openEdit(reservation) {
 
 function openDelete(reservation) {
   deleteError.value = ''
+  motivo.value = ''
   deleteModal.value.reservation = reservation
   deleteModal.value.open = true
 }
@@ -196,55 +220,24 @@ function openDelete(reservation) {
 async function confirmEdit() {
   editError.value = ''
   const id = editModal.value.reservation.id_reserva
-  const res = await fetch(`/api/reservas/${id}`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${localStorage.getItem('token')}`,
-    },
-    body: JSON.stringify(editForm.value),
-  })
-  if (!res.ok) {
-    const result = await res.json()
-    editError.value =
-      typeof result.details === 'string'
-        ? result.details
-        : Object.values(result.details || {}).flat().find(Boolean) ||
-        result.message ||
-        'Erro ao atualizar.'
-    return
+  try {
+    await api.patch(`/reservas/${id}`, editForm.value)
+    editModal.value.open = false
+    emit('updated')
+  } catch (error) {
+    editError.value = mensagemDeErro(error, 'Erro ao atualizar.')
   }
-  editModal.value.open = false
-  emit('updated')
 }
 
 async function confirmDelete() {
   deleteError.value = ''
   const id = deleteModal.value.reservation.id_reserva
   try {
-    const res = await fetch(`/api/reservas/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-    })
-    if (!res.ok) {
-      const result = await res.json()
-      deleteError.value =
-        Object.values(result.details || {}).flat().find(Boolean) ||
-        result.message ||
-        'Erro ao apagar reserva.'
-      return
-    }
+    await api.delete(`/reservas/${id}`, { params: { motivo: motivo.value || undefined } })
     deleteModal.value.open = false
     emit('updated')
-  } catch {
-    deleteError.value = 'Erro de ligação.'
+  } catch (error) {
+    deleteError.value = mensagemDeErro(error, 'Erro ao cancelar a reserva.')
   }
 }
-defineProps({
-  reservations: {
-    type: Array,
-    default: () => [],
-  },
-})
-
 </script>

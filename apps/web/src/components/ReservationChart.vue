@@ -2,6 +2,9 @@
 import { ref, watch, onMounted, computed, reactive } from 'vue'
 import { Bar } from 'vue-chartjs'
 import CardBox from '@/components/CardBox.vue'
+import api from '@/api/axios'
+import { useAuthStore } from '@/stores/auth'
+import { mensagemDeErro } from '@/utils/erros'
 import {
   Chart as ChartJS, Title, Tooltip, Legend,
   BarElement, CategoryScale, LinearScale
@@ -10,6 +13,8 @@ import {
 ChartJS.register(Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale)
 
 const props = defineProps({ selectedSpotId: Number })
+const authStore = useAuthStore()
+const podeReservar = computed(() => authStore.user?.tipo === 'artista')
 
 const toHours = (time) => {
   const [h, m] = time.split(':').map(Number)
@@ -39,51 +44,27 @@ async function submitReservation() {
   }
 
   try {
-    const res = await fetch(`/api/reservas/${props.selectedSpotId}/`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
-      body: JSON.stringify({
-        data_evento: form.date,
-        hora_inicio: form.startTime,
-        hora_fim: form.endTime,
-      }),
+    await api.post('/reservas', {
+      id_spot: props.selectedSpotId,
+      data_evento: form.date,
+      hora_inicio: form.startTime,
+      hora_fim: form.endTime,
     })
-
-    const result = await res.json()
-    console.log(result)
-    if (!res.ok) {
-      errorMsg.value =
-        Object.values(result.details || {}).flat().find(Boolean) ||
-        result.message ||
-        'Erro ao criar reserva.'
-      return
-    }
-
     successMsg.value = 'Reserva criada com sucesso!'
     form.startTime = ''
     form.endTime = ''
     getReservations()
-
-  } catch {
-    errorMsg.value = 'Erro de ligação.'
+  } catch (error) {
+    errorMsg.value = mensagemDeErro(error, 'Erro ao criar reserva.')
   }
 }
 
 async function getReservations() {
   if (!form.date || !props.selectedSpotId) return
-  const res = await fetch(
-    `/api/reservas/spot/${props.selectedSpotId}/?date=${form.date}`,
-    { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
-  )
-  if (res.status === 204) {
-    chartData.value = { labels: [''], datasets: [] }
-    return
-  }
-  const result = await res.json()
-  const reservations = result.data || []
+  const { data: result } = await api.get(`/reservas/spot/${props.selectedSpotId}`, {
+    params: { date: form.date },
+  })
+  const reservations = result.data
   chartData.value = {
     labels: [''],
     datasets: [{
@@ -116,10 +97,7 @@ onMounted(() => {
 
 async function fetchSpotData() {
   if (!props.selectedSpotId) return
-  const res = await fetch(`/api/spots/${props.selectedSpotId}`, {
-    headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-  })
-  const spot = await res.json()
+  const { data: spot } = await api.get(`/spots/${props.selectedSpotId}`)
   openTime.value = toHours(spot.data.abertura)
   closeTime.value = toHours(spot.data.fecho)
 }
@@ -163,7 +141,9 @@ const chartOptions = computed(() => ({
   <div v-if="props.selectedSpotId" class="mt-6">
     <CardBox class="shadow-xl dark:bg-slate-800">
 
-      <h2 class="mb-6 text-xl font-light tracking-widest text-teal-600 dark:text-teal-400">RESERVAR SPOT</h2>
+      <h2 class="mb-6 text-xl font-light tracking-widest text-teal-600 dark:text-teal-400">
+        {{ podeReservar ? 'RESERVAR SPOT' : 'OCUPAÇÃO DO SPOT' }}
+      </h2>
 
       <!-- Form -->
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-4">
@@ -175,19 +155,21 @@ const chartOptions = computed(() => ({
             class="w-full rounded border border-gray-300 p-2 text-sm focus:border-teal-500 focus:ring focus:ring-teal-500/30 dark:bg-slate-700 dark:border-slate-600 dark:text-white"
           />
         </div>
-        <div>
+        <div v-if="podeReservar">
           <label class="mb-1 block text-sm font-semibold text-gray-600 dark:text-gray-300">Hora de Início</label>
           <input
             type="time"
+            step="1800"
             v-model="form.startTime"
             required
             class="w-full rounded border border-gray-300 p-2 text-sm focus:border-teal-500 focus:ring focus:ring-teal-500/30 dark:bg-slate-700 dark:border-slate-600 dark:text-white"
           />
         </div>
-        <div>
+        <div v-if="podeReservar">
           <label class="mb-1 block text-sm font-semibold text-gray-600 dark:text-gray-300">Hora de Fim</label>
           <input
             type="time"
+            step="1800"
             v-model="form.endTime"
             required
             class="w-full rounded border border-gray-300 p-2 text-sm focus:border-teal-500 focus:ring focus:ring-teal-500/30 dark:bg-slate-700 dark:border-slate-600 dark:text-white"
@@ -204,6 +186,7 @@ const chartOptions = computed(() => ({
       </div>
 
       <button
+        v-if="podeReservar"
         @click="submitReservation"
         class="mb-6 rounded bg-teal-600 px-6 py-2 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
       >

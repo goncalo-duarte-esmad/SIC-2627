@@ -11,10 +11,15 @@ import {
   mdiFilterOutline,
   mdiSortAlphabeticalAscending,
   mdiPencil,
+  mdiCheck,
+  mdiCancel,
+  mdiRestore,
 } from '@mdi/js'
 import CardBox from '@/components/CardBox.vue'
 import BaseIcon from '@/components/BaseIcon.vue'
 import api from '@/api/axios'
+import GerirSpots from '@/components/GerirSpots.vue'
+import { mensagemDeErro } from '@/utils/erros'
 
 // State variables
 const rapporteurItems = ref([])
@@ -90,6 +95,50 @@ onMounted(async () => {
     console.error('Erro ao carregar dados do painel de administração:', error)
   }
 })
+
+// --- Licenças ---
+const licencaMessage = ref('')
+const licencaErro = ref(false)
+const estadoLicencaFilter = ref('')
+
+const artistaDe = (conta) => conta.Artistum || conta.Artista
+const hoje = new Date().toLocaleDateString('sv-SE')
+const estaSuspenso = (conta) => artistaDe(conta)?.suspensa_ate >= hoje
+
+const alterarLicenca = async (pedido, sucesso) => {
+  licencaErro.value = false
+  try {
+    await pedido()
+    artistsList.value = (await api.get('/artistas')).data.data
+    licencaMessage.value = sucesso
+  } catch (error) {
+    licencaErro.value = true
+    licencaMessage.value = mensagemDeErro(error)
+  }
+}
+
+const decidirLicenca = (conta, estado_licenca) => {
+  let motivo
+  if (estado_licenca !== 'aprovada') {
+    motivo = prompt(`Motivo para a licença de ${conta.nome_utilizador} ficar ${estado_licenca}:`)?.trim()
+    if (!motivo) return
+  }
+  return alterarLicenca(
+    () => api.patch(`/artistas/${conta.id_artista}/licenca`, { estado_licenca, motivo }),
+    `Licença de ${conta.nome_utilizador}: ${estado_licenca}.`,
+  )
+}
+
+const levantarSuspensao = (conta) =>
+  confirm(`Levantar a suspensão de ${conta.nome_utilizador}?`) &&
+  alterarLicenca(
+    () => api.delete(`/artistas/${conta.id_artista}/suspensao`),
+    `Suspensão de ${conta.nome_utilizador} levantada.`,
+  )
+
+const recarregarSpots = async () => {
+  spotsList.value = (await api.get('/spots')).data.data
+}
 
 // Delete Artist action
 const deleteArtistAction = async (idArtista) => {
@@ -206,6 +255,9 @@ const processedArtists = computed(() => {
       return artObj && artObj.categoria_id === artistCategoryFilter.value
     })
   }
+  if (estadoLicencaFilter.value !== '') {
+    result = result.filter((a) => artistaDe(a)?.estado_licenca === estadoLicencaFilter.value)
+  }
   result.sort((a, b) => {
     const followersA = (a.Artistum || a.Artista)?.Seguidors?.length || 0
     const followersB = (b.Artistum || b.Artista)?.Seguidors?.length || 0
@@ -217,7 +269,7 @@ const processedArtists = computed(() => {
   return result
 })
 
-watch([artistCategoryFilter, artistSortBy], () => {
+watch([artistCategoryFilter, estadoLicencaFilter, artistSortBy], () => {
   artistsPage.value = 1
 })
 
@@ -513,6 +565,17 @@ const goToUsersPage = (page) => {
               class="text-teal-600 dark:text-teal-400"
             />
             <select
+              v-model="estadoLicencaFilter"
+              aria-label="Estado da licença"
+              class="w-full rounded-lg border-gray-300 text-sm focus:border-teal-500 focus:ring-teal-500 sm:w-auto dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+            >
+              <option value="">Todas as licenças</option>
+              <option value="pendente">Pendentes</option>
+              <option value="aprovada">Aprovadas</option>
+              <option value="rejeitada">Rejeitadas</option>
+              <option value="revogada">Revogadas</option>
+            </select>
+            <select
               v-model="artistSortBy"
               class="w-full rounded-lg border-gray-300 text-sm focus:border-teal-500 focus:ring-teal-500 sm:w-auto dark:border-slate-600 dark:bg-slate-700 dark:text-white"
             >
@@ -523,14 +586,23 @@ const goToUsersPage = (page) => {
           </div>
         </div>
 
+        <p
+          v-if="licencaMessage"
+          role="status"
+          class="px-4 pb-3 text-sm"
+          :class="licencaErro ? 'text-red-600 dark:text-red-400' : 'text-teal-600 dark:text-teal-400'"
+        >
+          {{ licencaMessage }}
+        </p>
         <div
           class="grid grid-cols-12 gap-2 bg-teal-600 p-4 text-sm font-bold tracking-wider text-white uppercase dark:bg-teal-700"
         >
           <div class="col-span-3 pl-2">Name</div>
-          <div class="col-span-3">License</div>
-          <div class="col-span-3">Category</div>
-          <div class="col-span-2">Validity</div>
-          <div class="col-span-1 pr-2 text-right">Actions</div>
+          <div class="col-span-2">License</div>
+          <div class="col-span-2">Category</div>
+          <div class="col-span-1">Validity</div>
+          <div class="col-span-2">Estado</div>
+          <div class="col-span-2 pr-2 text-right">Actions</div>
         </div>
         <div class="divide-y divide-gray-100 dark:divide-slate-700">
           <div
@@ -548,25 +620,58 @@ const goToUsersPage = (page) => {
                 artist.nome_utilizador
               }}</span>
             </div>
-            <div class="col-span-3 truncate font-medium text-gray-600 dark:text-slate-400">
+            <div class="col-span-2 truncate font-medium text-gray-600 dark:text-slate-400">
               {{ (artist.Artistum || artist.Artista)?.numero_licenca || 'N/A' }}
             </div>
-            <div class="col-span-3 truncate text-gray-600 dark:text-slate-400">
+            <div class="col-span-2 truncate text-gray-600 dark:text-slate-400">
               {{
                 artist.Artistum || artist.Artista
                   ? getCategoryName((artist.Artistum || artist.Artista).categoria_id)
                   : 'N/A'
               }}
             </div>
-            <div class="col-span-2 text-gray-500 dark:text-slate-500">
+            <div class="col-span-1 text-xs text-gray-500 dark:text-slate-500">
               {{
                 artist.Artistum || artist.Artista
                   ? formatDate((artist.Artistum || artist.Artista).validade_licenca)
                   : 'N/A'
               }}
             </div>
-            <div class="col-span-1 flex justify-end gap-2 pr-2">
+            <div class="col-span-2 text-xs font-semibold text-gray-600 dark:text-slate-300">
+              <span class="capitalize" :title="artistaDe(artist)?.motivo_estado">{{
+                artistaDe(artist)?.estado_licenca
+              }}</span>
+              <span v-if="estaSuspenso(artist)" class="block text-rose-600 dark:text-rose-400">
+                Suspensa até {{ formatDate(artistaDe(artist).suspensa_ate) }}
+              </span>
+            </div>
+            <div class="col-span-2 flex flex-wrap justify-end gap-2 pr-2">
               <button
+                v-if="artistaDe(artist)?.estado_licenca !== 'aprovada'"
+                title="Aprovar licença"
+                class="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-100 text-teal-700 transition-colors hover:bg-teal-200 dark:bg-teal-900/50 dark:text-teal-300"
+                @click="decidirLicenca(artist, 'aprovada')"
+              >
+                <BaseIcon :path="mdiCheck" size="16" />
+              </button>
+              <button
+                v-if="['pendente', 'aprovada'].includes(artistaDe(artist)?.estado_licenca)"
+                :title="artistaDe(artist).estado_licenca === 'pendente' ? 'Rejeitar licença' : 'Revogar licença'"
+                class="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-700 transition-colors hover:bg-amber-200 dark:bg-amber-900/50 dark:text-amber-300"
+                @click="decidirLicenca(artist, artistaDe(artist).estado_licenca === 'pendente' ? 'rejeitada' : 'revogada')"
+              >
+                <BaseIcon :path="mdiCancel" size="16" />
+              </button>
+              <button
+                v-if="estaSuspenso(artist)"
+                title="Levantar suspensão"
+                class="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 text-gray-600 transition-colors hover:bg-gray-200 dark:bg-slate-700 dark:text-gray-300"
+                @click="levantarSuspensao(artist)"
+              >
+                <BaseIcon :path="mdiRestore" size="16" />
+              </button>
+              <button
+                title="Remover artista"
                 @click="deleteArtistAction(artist.id_artista)"
                 class="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-rose-600 transition-colors hover:bg-rose-200 dark:bg-rose-900/50 dark:text-rose-400 dark:hover:bg-rose-900/80"
               >
@@ -618,6 +723,8 @@ const goToUsersPage = (page) => {
         </div>
       </CardBox>
     </section>
+
+    <GerirSpots :categorias="categoriesList" @alterado="recarregarSpots" />
 
     <section class="mt-16 mb-8">
       <h2 class="mb-4 flex items-center gap-2 font-semibold text-gray-700 dark:text-gray-200">

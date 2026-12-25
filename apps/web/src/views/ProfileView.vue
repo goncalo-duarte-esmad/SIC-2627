@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref, onMounted } from 'vue'
+import { computed, reactive, ref, onMounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import api from '@/api/axios'
 import Navbar from '@/components/NavBar.vue'
@@ -13,6 +13,15 @@ import { mdiAccountMusic, mdiAccountMinus } from '@mdi/js'
 import BaseIcon from '@/components/BaseIcon.vue'
 
 const authStore = useAuthStore()
+
+const ESTADOS_LICENCA = {
+  pendente: 'A aguardar aprovação da Autarquia',
+  aprovada: 'Aprovada: podes reservar',
+  rejeitada: 'Rejeitada',
+  revogada: 'Revogada',
+}
+const licenca = computed(() => authStore.user?.Artistum || authStore.user?.Artista)
+const suspensa = computed(() => licenca.value?.suspensa_ate >= new Date().toLocaleDateString('sv-SE'))
 
 // Mensagens de feedback
 const profileMessage = ref('')
@@ -118,7 +127,7 @@ const submitArtist = async () => {
     
     // Sucesso, atualizar o user na store para refletir o novo role
     await authStore.fetchUser()
-    artistMessage.value = 'Parabéns! Foste promovido a Artista!'
+    artistMessage.value = 'Pedido enviado. Podes reservar quando a Autarquia aprovar a tua licença.'
   } catch (error) {
     artistMessageStatus.value = 'error'
     let errMsg = error.response?.data?.error || 'Erro ao submeter pedido.'
@@ -203,6 +212,18 @@ const submitArtist = async () => {
               class="w-full bg-teal-600 hover:bg-teal-700 text-white border-none"
             />
           </div>
+        </CardBox>
+
+        <!-- Coluna 2: Estado da licença -->
+        <CardBox v-if="licenca" class="shadow-xl border border-teal-500/20 dark:bg-slate-800 dark:border-teal-500/10">
+          <h2 class="mb-6 text-xl font-semibold text-gray-900 dark:text-white">A minha licença</h2>
+          <dl class="space-y-3 text-sm text-gray-600 dark:text-gray-300">
+            <div><dt class="font-semibold">Número</dt><dd>{{ licenca.numero_licenca }}</dd></div>
+            <div><dt class="font-semibold">Válida até</dt><dd>{{ licenca.validade_licenca }}</dd></div>
+            <div><dt class="font-semibold">Estado</dt><dd class="text-teal-600 dark:text-teal-400">{{ ESTADOS_LICENCA[licenca.estado_licenca] }}</dd></div>
+            <div v-if="licenca.motivo_estado"><dt class="font-semibold">Motivo</dt><dd>{{ licenca.motivo_estado }}</dd></div>
+            <div v-if="suspensa" class="text-red-600 dark:text-red-400">Suspensa até {{ licenca.suspensa_ate }}. Não podes reservar até lá.</div>
+          </dl>
         </CardBox>
 
         <!-- Coluna 2: Promover a Artista -->

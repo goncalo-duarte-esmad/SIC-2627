@@ -236,7 +236,9 @@ npm run dev
 
 A web envia `/api` para `localhost:3000`. A aplicação móvel está em [spotlight-mobile](https://github.com/LUKOM-rgb/spotlight-mobile).
 
-**Por fazer:** a web e o mobile ainda usam a API anterior em dois pontos. Reservar é agora `POST /api/reservas` com `id_spot` no corpo (antes, `POST /api/reservas/{id_spot}`), e consultar reservas exige token.
+A web já usa a nova API: o artista pede a licença e reserva, e a Autarquia decide licenças, gere spots e regras e cancela reservas com motivo (em **Perfil** e **Spots**).
+
+**Por fazer:** o mobile ainda usa a API anterior em dois pontos. Reservar é agora `POST /api/reservas` com `id_spot` no corpo (antes, `POST /api/reservas/{id_spot}`), e consultar reservas exige token.
 
 ## Estrutura
 
