@@ -35,13 +35,17 @@ As setas mostram quem chama quem.
 
 ## Pôr a correr
 
-Precisas de Git, Node.js 22.12 ou superior e Docker 25 ou superior, com cerca de 2 GB de memória livres. No Windows, usa o Git Bash.
+Precisas de:
+
+- **Node.js** 22.12 ou superior
+- **Docker** 25 ou superior, ligado e com cerca de 2 GB de memória livres
+- **Git Bash**, só no Windows (vem com o [Git](https://git-scm.com)): usa-o para correr os comandos
+
+Abre um terminal na pasta do projeto e corre:
 
 ```bash
-git clone https://github.com/goncalo-duarte-esmad/SPOTLIGHT-SIC-2627.git
-cd SPOTLIGHT-SIC-2627
 docker swarm init      # só na primeira vez
-npm run preparar       # gera passwords e certificados em infra/secrets
+npm run preparar       # cria a pasta infra/secrets, que não vem no GitHub
 npm run imagens        # constrói as imagens
 docker stack deploy -c infra/stack.yml -c infra/stack.mysql.yml --detach=true spotlight
 docker stack services spotlight
@@ -49,7 +53,7 @@ docker stack services spotlight
 
 Está pronto quando os serviços mostram `2/2`, em geral em menos de um minuto. É normal as migrações falharem algumas vezes no início, enquanto esperam pelo MySQL.
 
-Depois, abre o site em `http://localhost:5173`:
+Depois, liga o site e abre `http://localhost:5173`:
 
 ```bash
 cd apps/web
@@ -59,11 +63,13 @@ npm run dev
 
 ### Contas de demonstração
 
-| Conta | Perfil | Password em |
+| Conta | Perfil | Password |
 |---|---|---|
-| `admin@spotlight.local` | Autarquia | `infra/secrets/admin_password` |
-| `fiscal@demo.local` | Fiscal | `infra/secrets/demo_password` |
-| `artista@demo.local` | Artista | `infra/secrets/demo_password` |
+| `admin@spotlight.local` | Autarquia | `admin2026` |
+| `fiscal@demo.local` | Fiscal | `demo2026` |
+| `artista@demo.local` | Artista | `demo2026` |
+
+Estas passwords são públicas: servem só para demonstração. Para usar outras, define `ADMIN_PASSWORD` e `DEMO_PASSWORD` antes do primeiro `npm run preparar`.
 
 ### Parar
 

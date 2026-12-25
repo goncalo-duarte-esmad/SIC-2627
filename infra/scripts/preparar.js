@@ -38,11 +38,13 @@ for (const nome of [
   'db_spots_password',
   'db_bookings_password',
   'db_inspections_password',
-  'admin_password',
-  'demo_password',
 ]) {
   criar([nome], () => guardar(nome, randomBytes(18).toString('base64url')))
 }
+// Contas de demonstração: passwords simples e públicas, iguais às do README. Fora de uma
+// demonstração, define ADMIN_PASSWORD e DEMO_PASSWORD antes de correr este script.
+criar(['admin_password'], () => guardar('admin_password', process.env.ADMIN_PASSWORD || 'admin2026'))
+criar(['demo_password'], () => guardar('demo_password', process.env.DEMO_PASSWORD || 'demo2026'))
 
 // Mensageria opcional: o utilizador do RabbitMQ e o endereço que os serviços usam.
 criar(['rabbitmq_url', 'rabbitmq_utilizador.json'], () => {
