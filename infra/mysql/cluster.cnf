@@ -1,0 +1,8 @@
+[mysqld]
+gtid_mode = ON
+enforce_gtid_consistency = ON
+innodb_buffer_pool_size = 128M
+ssl_ca = /run/secrets/ca
+ssl_cert = /run/secrets/mysql_cert
+ssl_key = /run/secrets/mysql_key
+require_secure_transport = ON

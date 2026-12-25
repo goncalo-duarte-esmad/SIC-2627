@@ -1,0 +1,28 @@
+{
+  "name": "spotlight",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "services/auth-service",
+    "services/spots-service",
+    "services/bookings-service"
+  ],
+  "scripts": {
+    "preparar": "node infra/scripts/preparar.js",
+    "imagens": "docker compose -f infra/stack.yml build",
+    "logs": "node infra/scripts/logs.js",
+    "carga": "node infra/scripts/carga.js",
+    "dev:auth": "npm run dev -w services/auth-service",
+    "dev:spots": "npm run dev -w services/spots-service",
+    "dev:bookings": "npm run dev -w services/bookings-service",
+    "test:unit": "node infra/scripts/testar.js unit",
+    "test:integration": "node infra/scripts/testar.js integration",
+    "test:e2e": "node --test tests/e2e/*.test.js",
+    "test:e2e:mensageria": "node --env-file=tests/e2e/mensageria.env --test tests/e2e/*.test.js"
+  }
+}

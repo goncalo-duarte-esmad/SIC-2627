@@ -1,0 +1,8 @@
+**/node_modules
+**/.env
+**/.venv
+.git
+apps
+legacy
+docs
+infra/secrets

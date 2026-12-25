@@ -1,0 +1,182 @@
+# Stack do SpotLight. A base de dados vem num ficheiro à parte (um só nó, ou cluster):
+#   docker stack deploy -c infra/stack.yml -c infra/stack.mysql.yml spotlight
+# As secções "build" só são usadas por "docker compose build"; o Swarm ignora-as.
+
+x-deploy: &deploy
+  replicas: 2
+  placement:
+    preferences:
+      - spread: node.id # distribui as réplicas pelas máquinas
+  restart_policy:
+    condition: any
+    delay: 3s
+  update_config:
+    parallelism: 1
+    order: start-first # a réplica nova fica saudável antes de sair a antiga
+    failure_action: rollback
+    monitor: 20s
+  rollback_config:
+    order: start-first
+  resources:
+    limits: { cpus: '1', memory: 256M }
+    reservations: { memory: 64M }
+
+# As migrações correm uma vez por versão e repetem até a base de dados responder.
+x-deploy-migracao: &deploy-migracao
+  mode: replicated-job
+  replicas: 1
+  restart_policy:
+    condition: on-failure
+    delay: 5s
+    max_attempts: 60
+
+# Sem limite, os logs acabariam por encher o disco.
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m, max-file: '3' }
+
+x-ambiente: &ambiente
+  DB_HOST: mysql
+  DB_PORT: '3306'
+  DB_SSL_CA_FILE: /run/secrets/ca
+  JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public
+  INTERNAL_API_KEY_FILE: /run/secrets/internal_api_key
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  SHUTDOWN_DELAY_S: '7' # mais do que os 5 s de cache DNS do gateway
+  SEED_DEMO: ${SEED_DEMO:-true}
+
+x-auth: &auth
+  image: ${REGISTRY:-}spotlight/auth-service:${TAG:-1.0}
+  logging: *logs
+  networks: [app, dados]
+  environment:
+    <<: *ambiente
+    DB_NAME: spotlight_auth
+    DB_USER: spotlight_auth
+    DB_PASSWORD_FILE: /run/secrets/db_auth_password
+    JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private
+    SPOTS_URL: http://spots-service:3002
+    ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@spotlight.local}
+    ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+    SEED_DEMO_PASSWORD_FILE: /run/secrets/demo_password
+
+x-spots: &spots
+  image: ${REGISTRY:-}spotlight/spots-service:${TAG:-1.0}
+  logging: *logs
+  networks: [app, dados]
+  secrets: [ca, jwt_public, internal_api_key, db_spots_password]
+  environment:
+    <<: *ambiente
+    DB_NAME: spotlight_spots
+    DB_USER: spotlight_spots
+    DB_PASSWORD_FILE: /run/secrets/db_spots_password
+
+x-bookings: &bookings
+  image: ${REGISTRY:-}spotlight/bookings-service:${TAG:-1.0}
+  logging: *logs
+  networks: [app, dados]
+  secrets: [ca, jwt_public, internal_api_key, db_bookings_password]
+  environment:
+    <<: *ambiente
+    DB_NAME: spotlight_bookings
+    DB_USER: spotlight_bookings
+    DB_PASSWORD_FILE: /run/secrets/db_bookings_password
+    AUTH_URL: http://auth-service:3001
+    SPOTS_URL: http://spots-service:3002
+
+x-inspections: &inspections
+  image: ${REGISTRY:-}spotlight/inspections-service:${TAG:-1.0}
+  logging: *logs
+  networks: [app, dados]
+  secrets: [ca, jwt_public, internal_api_key, db_inspections_password]
+  environment:
+    <<: *ambiente
+    DB_NAME: spotlight_inspections
+    DB_USER: spotlight_inspections
+    DB_PASSWORD_FILE: /run/secrets/db_inspections_password
+    AUTH_URL: http://auth-service:3001
+    SPOTS_URL: http://spots-service:3002
+    BOOKINGS_URL: http://bookings-service:3003
+
+services:
+  gateway:
+    image: ${REGISTRY:-}spotlight/gateway:${TAG:-1.0}
+    logging: *logs
+    build: { context: ../gateway }
+    networks: [app]
+    ports: # entrada por qualquer nó do Swarm, que distribui pelas réplicas
+      - '${HTTP_PORT:-3000}:8080'
+      - '${HTTPS_PORT:-3443}:8443'
+    secrets:
+      - gateway_cert
+      - { source: gateway_key, uid: '101', mode: 0400 }
+    stop_grace_period: 20s
+    deploy: *deploy
+
+  auth-service:
+    <<: *auth
+    build: { context: .., dockerfile: services/auth-service/Dockerfile }
+    secrets: [ca, jwt_public, internal_api_key, db_auth_password, jwt_private]
+    stop_grace_period: 20s
+    deploy: *deploy
+  auth-migrate:
+    <<: *auth
+    command: ['node', 'src/migrate.js']
+    secrets:
+      [ca, jwt_public, internal_api_key, db_auth_password, jwt_private, admin_password, demo_password]
+    healthcheck: { disable: true }
+    deploy: *deploy-migracao
+
+  spots-service:
+    <<: *spots
+    build: { context: .., dockerfile: services/spots-service/Dockerfile }
+    stop_grace_period: 20s
+    deploy: *deploy
+  spots-migrate:
+    <<: *spots
+    command: ['node', 'src/migrate.js']
+    healthcheck: { disable: true }
+    deploy: *deploy-migracao
+
+  bookings-service:
+    <<: *bookings
+    build: { context: .., dockerfile: services/bookings-service/Dockerfile }
+    stop_grace_period: 20s
+    deploy: *deploy
+  bookings-migrate:
+    <<: *bookings
+    command: ['node', 'src/migrate.js']
+    healthcheck: { disable: true }
+    deploy: *deploy-migracao
+
+  inspections-service:
+    <<: *inspections
+    build: { context: .., dockerfile: services/inspections-service/Dockerfile }
+    stop_grace_period: 20s
+    deploy: *deploy
+  inspections-migrate:
+    <<: *inspections
+    command: ['python', '-m', 'app.migrate']
+    healthcheck: { disable: true }
+    deploy: *deploy-migracao
+
+networks:
+  app:
+    driver: overlay
+  dados: # só os serviços chegam à base de dados; o gateway não
+    driver: overlay
+    internal: true
+
+secrets:
+  ca: { file: ./secrets/ca.pem }
+  gateway_cert: { file: ./secrets/gateway-cert.pem }
+  gateway_key: { file: ./secrets/gateway-key.pem }
+  jwt_private: { file: ./secrets/jwt_private.pem }
+  jwt_public: { file: ./secrets/jwt_public.pem }
+  internal_api_key: { file: ./secrets/internal_api_key }
+  admin_password: { file: ./secrets/admin_password }
+  demo_password: { file: ./secrets/demo_password }
+  db_auth_password: { file: ./secrets/db_auth_password }
+  db_spots_password: { file: ./secrets/db_spots_password }
+  db_bookings_password: { file: ./secrets/db_bookings_password }
+  db_inspections_password: { file: ./secrets/db_inspections_password }

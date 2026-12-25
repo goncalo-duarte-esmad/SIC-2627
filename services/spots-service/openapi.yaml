@@ -1,0 +1,260 @@
+openapi: 3.0.3
+info:
+  title: SpotLight spots-service
+  version: 1.0.0
+  description: Spots, categorias e regras. O GraphQL complementa o REST nas leituras do mapa.
+servers:
+  - url: /
+security:
+  - bearer: []
+
+paths:
+  /api/spots:
+    get:
+      tags: [Spots]
+      summary: Listar spots ativos
+      parameters:
+        - { name: inativos, in: query, description: Inclui os inativos (só admin), schema: { type: boolean } }
+      responses:
+        '200': { $ref: '#/components/responses/Spots' }
+        '401': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Spots]
+      summary: Criar spot (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/SpotDados'
+                - { type: object, required: [localizacao, longitude, latitude, abertura, fecho] }
+      responses: &criado
+        '201': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+        '409': { $ref: '#/components/responses/Erro' }
+  /api/spots/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Spots]
+      summary: Consultar spot
+      responses: &lido
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Spots]
+      summary: Editar ou reativar spot (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/SpotDados'
+                - { type: object, properties: { ativo: { type: boolean } } }
+      responses: &alterado
+        <<: *lido
+        '403': { $ref: '#/components/responses/Erro' }
+        '409': { $ref: '#/components/responses/Erro' }
+    delete:
+      tags: [Spots]
+      summary: Desativar spot (admin)
+      description: O registo é mantido, porque há reservas e ocorrências que o referem.
+      responses: &removido
+        <<: *lido
+        '403': { $ref: '#/components/responses/Erro' }
+  /api/spots/{id}/regras:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Regras]
+      summary: Regras em vigor no spot (locais combinadas com as globais)
+      responses: *lido
+    put:
+      tags: [Regras]
+      summary: Definir as exceções do spot (admin)
+      description: Substitui as anteriores. Os campos omitidos seguem a regra global.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ruido_max_db: { type: integer, minimum: 30, maximum: 120, nullable: true, example: 70 }
+                duracao_max_min: { type: integer, multipleOf: 30, minimum: 30, maximum: 480, nullable: true, example: 60 }
+                observacoes: { type: string, maxLength: 500, nullable: true }
+                categorias_permitidas: { type: array, items: { type: integer }, example: [1, 2] }
+      responses: *removido
+    delete:
+      tags: [Regras]
+      summary: Remover as exceções do spot (admin)
+      responses: *removido
+  /api/regras:
+    get:
+      tags: [Regras]
+      summary: Consultar as regras globais
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '401': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Regras]
+      summary: Alterar as regras globais (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ruido_max_db: { type: integer, minimum: 30, maximum: 120, example: 80 }
+                duracao_min_min: { type: integer, multipleOf: 30, minimum: 30, maximum: 480, example: 30 }
+                duracao_max_min: { type: integer, multipleOf: 30, minimum: 30, maximum: 480, example: 120 }
+                antecedencia_reserva_horas: { type: integer, minimum: 0, maximum: 720, example: 24 }
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+
+  /api/categorias:
+    get:
+      tags: [Categorias]
+      summary: Listar categorias (público)
+      security: []
+      parameters:
+        - { name: inativas, in: query, schema: { type: boolean } }
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+    post:
+      tags: [Categorias]
+      summary: Criar categoria (admin)
+      requestBody: { $ref: '#/components/requestBodies/Categoria' }
+      responses: *criado
+  /api/categorias/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Categorias]
+      summary: Consultar categoria (público)
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Categorias]
+      summary: Editar ou reativar categoria (admin)
+      requestBody: { $ref: '#/components/requestBodies/Categoria' }
+      responses: *alterado
+    delete:
+      tags: [Categorias]
+      summary: Desativar categoria (admin)
+      responses: *removido
+
+  /api/graphql:
+    post:
+      tags: [GraphQL]
+      summary: Consultas de leitura
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string }
+                variables: { type: object }
+            examples:
+              mapa:
+                summary: Mapa (só o necessário para os marcadores)
+                value: { query: '{ spots { id_spot latitude longitude ativo } }' }
+              detalhe:
+                summary: Detalhe de um spot com as regras
+                value:
+                  query: 'query ($id: Int!) { spot(id_spot: $id) { localizacao abertura fecho regras { ruido_max_db duracao_max_min observacoes categorias_permitidas } } }'
+                  variables: { id: 4 }
+      responses:
+        '200': { description: Resultado no formato GraphQL }
+        '400': { description: Consulta inválida }
+        '401': { $ref: '#/components/responses/Erro' }
+
+  /internal/categorias/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Interno]
+      summary: Categoria e se está ativa (auth-service)
+      security: [{ internalKey: [] }]
+      responses: *lido
+  /internal/spots/{id}/regras:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Interno]
+      summary: Horário, estado e regras do spot (bookings e inspections)
+      security: [{ internalKey: [] }]
+      responses: *lido
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+    internalKey: { type: apiKey, in: header, name: X-Internal-Key }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+  requestBodies:
+    Categoria:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              nome_categoria: { type: string, example: Música e Som }
+              ativa: { type: boolean, description: Só ao editar }
+  responses:
+    Spots:
+      description: Lista de spots
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  allOf:
+                    - { type: object, properties: { id_spot: { type: integer }, ativo: { type: boolean } } }
+                    - $ref: '#/components/schemas/SpotDados'
+    Sucesso:
+      description: Sucesso
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              data: { description: Objeto ou lista }
+    Erro:
+      description: Erro
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string }
+              message: { type: string }
+              details:
+                type: object
+                nullable: true
+                additionalProperties: { type: array, items: { type: string } }
+  schemas:
+    SpotDados:
+      type: object
+      properties:
+        localizacao: { type: string, example: RIBEIRA }
+        longitude: { type: number, example: -8.61307 }
+        latitude: { type: number, example: 41.1404 }
+        abertura: { type: string, example: '10:00', description: À hora certa ou à meia hora }
+        fecho: { type: string, example: '22:00' }

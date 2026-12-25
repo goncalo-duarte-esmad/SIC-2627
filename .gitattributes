@@ -1,0 +1,2 @@
+# Scripts que correm dentro de contentores Linux: sem CRLF, mesmo em Windows
+*.sh text eol=lf

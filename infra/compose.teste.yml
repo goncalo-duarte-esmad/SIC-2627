@@ -1,0 +1,25 @@
+# MySQL e RabbitMQ descartáveis: testes de integração (npm run test:integration) e desenvolvimento.
+name: spotlight-teste
+services:
+  mysql:
+    image: mysql:8.4
+    command: [--performance-schema=OFF, --mysqlx=OFF, --innodb-buffer-pool-size=64M, --innodb-flush-log-at-trx-commit=0]
+    environment: { MYSQL_ROOT_PASSWORD: teste }
+    ports: ['127.0.0.1:3399:3306']
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h127.0.0.1 -pteste --silent']
+      interval: 2s
+      retries: 40
+  rabbitmq:
+    image: rabbitmq:4.4-management-alpine
+    ports: ['127.0.0.1:5699:5672', '127.0.0.1:15699:15672']
+    volumes:
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-spotlight.conf:ro
+      - ./rabbitmq/topologia.json:/etc/rabbitmq/definicoes/10-topologia.json:ro
+      - ./rabbitmq/utilizador-teste.json:/etc/rabbitmq/definicoes/20-utilizador.json:ro
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'check_port_connectivity']
+      interval: 5s
+      timeout: 10s
+      retries: 20

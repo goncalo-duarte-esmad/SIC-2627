@@ -1,0 +1,56 @@
+# MySQL com um só nó: leve, para desenvolvimento e demonstração num PC.
+# É um ponto único de falha. Para alta disponibilidade, usa stack.mysql-cluster.yml.
+services:
+  mysql:
+    image: mysql:8.4
+    networks: [dados]
+    command:
+      - --ssl-ca=/run/secrets/ca
+      - --ssl-cert=/run/secrets/mysql_cert
+      - --ssl-key=/run/secrets/mysql_key
+      - --require-secure-transport=ON
+      - --innodb-buffer-pool-size=128M
+      - --performance-schema=OFF
+      - --mysqlx=OFF
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+    secrets:
+      - ca
+      - mysql_cert
+      - { source: mysql_key, uid: '999', gid: '999', mode: 0400 }
+      - db_root_password
+      - db_auth_password
+      - db_spots_password
+      - db_bookings_password
+      - db_inspections_password
+    configs:
+      - { source: criar_bases, target: /docker-entrypoint-initdb.d/criar-bases.sh }
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      # Por TCP: durante a inicialização o servidor temporário só aceita o socket local.
+      test: ['CMD-SHELL', 'mysqladmin ping -h127.0.0.1 --silent']
+      interval: 10s
+      timeout: 5s
+      start_period: 90s
+      retries: 5
+    stop_grace_period: 60s
+    deploy:
+      replicas: 1
+      placement:
+        constraints: ['node.role == manager'] # o volume é local a uma máquina
+      restart_policy: { condition: any, delay: 5s }
+      update_config: { order: stop-first } # nunca dois servidores sobre o mesmo volume
+      resources:
+        limits: { memory: 768M }
+
+volumes:
+  mysql:
+
+configs:
+  criar_bases: { file: ./mysql/criar-bases.sh }
+
+secrets:
+  mysql_cert: { file: ./secrets/mysql-cert.pem }
+  mysql_key: { file: ./secrets/mysql-key.pem }
+  db_root_password: { file: ./secrets/db_root_password }

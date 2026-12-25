@@ -1,0 +1,4 @@
+{
+  "users": [{ "name": "teste", "password": "teste", "tags": ["administrator"] }],
+  "permissions": [{ "user": "teste", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*" }]
+}

@@ -1,0 +1,27 @@
+{
+  "vhosts": [{ "name": "/" }],
+  "exchanges": [
+    { "name": "spotlight.eventos", "vhost": "/", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+    { "name": "spotlight.falhados", "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {} }
+  ],
+  "queues": [
+    {
+      "name": "bookings.notificacoes", "vhost": "/", "durable": true, "auto_delete": false,
+      "arguments": { "x-queue-type": "quorum", "x-delivery-limit": 100, "x-dead-letter-exchange": "spotlight.falhados" }
+    },
+    {
+      "name": "inspections.auditoria", "vhost": "/", "durable": true, "auto_delete": false,
+      "arguments": { "x-queue-type": "quorum", "x-delivery-limit": 100, "x-dead-letter-exchange": "spotlight.falhados" }
+    },
+    {
+      "name": "spotlight.falhados", "vhost": "/", "durable": true, "auto_delete": false,
+      "arguments": { "x-queue-type": "quorum" }
+    }
+  ],
+  "bindings": [
+    { "source": "spotlight.eventos", "vhost": "/", "destination": "bookings.notificacoes", "destination_type": "queue", "routing_key": "licenca.decidida", "arguments": {} },
+    { "source": "spotlight.eventos", "vhost": "/", "destination": "bookings.notificacoes", "destination_type": "queue", "routing_key": "penalizacao.aplicada", "arguments": {} },
+    { "source": "spotlight.eventos", "vhost": "/", "destination": "inspections.auditoria", "destination_type": "queue", "routing_key": "#", "arguments": {} },
+    { "source": "spotlight.falhados", "vhost": "/", "destination": "spotlight.falhados", "destination_type": "queue", "routing_key": "", "arguments": {} }
+  ]
+}

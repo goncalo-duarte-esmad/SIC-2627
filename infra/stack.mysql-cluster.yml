@@ -1,0 +1,121 @@
+# MySQL InnoDB Cluster: 3 nós com eleição automática do primário, atrás de 2 MySQL Routers.
+# Usa-se em vez de stack.mysql.yml. Cada nó precisa de uma máquina com a etiqueta certa:
+#   docker node update --label-add mysql-1=true <máquina>   (e mysql-2, mysql-3)
+
+x-deploy-mysql: &deploy-mysql
+  replicas: 1
+  endpoint_mode: dnsrr # o nome mysql-N resolve para o IP do próprio contentor
+  restart_policy: { condition: any, delay: 5s }
+  update_config: { order: stop-first }
+  resources:
+    limits: { memory: 1G }
+
+x-mysql: &mysql
+  image: mysql:8.4
+  networks: [dados]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '3' }
+  environment:
+    MYSQL_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+  secrets:
+    - ca
+    - mysql_cert
+    - { source: mysql_key, uid: '999', gid: '999', mode: 0400 }
+    - db_root_password
+  configs:
+    - { source: mysql_cluster, target: /etc/mysql/conf.d/cluster.cnf }
+  healthcheck:
+    test: ['CMD-SHELL', 'mysqladmin ping -h127.0.0.1 --silent']
+    interval: 10s
+    timeout: 5s
+    start_period: 120s
+    retries: 5
+  stop_grace_period: 60s
+
+services:
+  mysql-1:
+    <<: *mysql
+    hostname: mysql-1
+    command: [--server-id=1, --report-host=mysql-1]
+    volumes: ['mysql-1:/var/lib/mysql']
+    deploy:
+      <<: *deploy-mysql
+      placement: { constraints: ['node.labels.mysql-1 == true'] }
+  mysql-2:
+    <<: *mysql
+    hostname: mysql-2
+    command: [--server-id=2, --report-host=mysql-2]
+    volumes: ['mysql-2:/var/lib/mysql']
+    deploy:
+      <<: *deploy-mysql
+      placement: { constraints: ['node.labels.mysql-2 == true'] }
+  mysql-3:
+    <<: *mysql
+    hostname: mysql-3
+    command: [--server-id=3, --report-host=mysql-3]
+    volumes: ['mysql-3:/var/lib/mysql']
+    deploy:
+      <<: *deploy-mysql
+      placement: { constraints: ['node.labels.mysql-3 == true'] }
+
+  # Cria o cluster na primeira vez; recupera-o se os 3 nós tiverem parado:
+  #   docker service update --force spotlight_mysql-init
+  mysql-init:
+    image: mysql:8.4
+    networks: [dados]
+    entrypoint: ['bash', '/cluster/init.sh']
+    secrets:
+      - db_root_password
+      - db_auth_password
+      - db_spots_password
+      - db_bookings_password
+      - db_inspections_password
+    configs:
+      - { source: cluster_init, target: /cluster/init.sh }
+      - { source: cluster_js, target: /cluster/cluster.js }
+      - { source: criar_bases, target: /cluster/criar-bases.sh }
+    deploy:
+      mode: replicated-job
+      replicas: 1
+      restart_policy: { condition: on-failure, delay: 10s, max_attempts: 30 }
+
+  # Os serviços ligam-se a "mysql:3306"; o router encaminha para o primário atual.
+  mysql-router:
+    image: container-registry.oracle.com/mysql/community-router:8.4
+    networks:
+      dados: { aliases: [mysql] }
+    entrypoint: ['bash', '/router.sh']
+    secrets: [db_root_password]
+    configs:
+      - { source: cluster_router, target: /router.sh }
+    healthcheck:
+      test: ['CMD', 'bash', '-c', '</dev/tcp/127.0.0.1/3306']
+      interval: 10s
+      timeout: 3s
+      start_period: 180s
+      retries: 3
+    deploy:
+      replicas: 2
+      placement: { preferences: [{ spread: node.id }] }
+      restart_policy: { condition: any, delay: 5s }
+      update_config: { order: start-first }
+      resources:
+        limits: { memory: 256M }
+
+volumes:
+  mysql-1:
+  mysql-2:
+  mysql-3:
+
+configs:
+  mysql_cluster: { file: ./mysql/cluster.cnf }
+  cluster_init: { file: ./mysql/cluster-init.sh }
+  cluster_js: { file: ./mysql/cluster.js }
+  cluster_router: { file: ./mysql/cluster-router.sh }
+  criar_bases: { file: ./mysql/criar-bases.sh }
+
+secrets:
+  mysql_cert: { file: ./secrets/mysql-cert.pem }
+  mysql_key: { file: ./secrets/mysql-key.pem }
+  db_root_password: { file: ./secrets/db_root_password }

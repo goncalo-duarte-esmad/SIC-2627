@@ -1,0 +1,290 @@
+openapi: 3.0.3
+info:
+  title: SpotLight bookings-service
+  version: 1.0.0
+  description: Reservas, disponibilidade e notificações aos artistas.
+servers:
+  - url: /
+security:
+  - bearer: []
+
+paths:
+  /api/reservas:
+    get:
+      tags: [Reservas]
+      summary: Listar reservas (por omissão, só as ativas)
+      parameters:
+        - { name: id_spot, in: query, schema: { type: integer } }
+        - { name: id_artista, in: query, schema: { type: integer } }
+        - { name: data, in: query, schema: { type: string, format: date } }
+        - $ref: '#/components/parameters/Estado'
+      responses: &lista
+        '200': { $ref: '#/components/responses/Reservas' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Reservas]
+      summary: Reservar um spot (artista)
+      description: Confirma a licença no auth-service e as regras no spots-service. O 409 indica horário ocupado ou antecedência insuficiente.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { type: object, required: [id_spot], properties: { id_spot: { type: integer, example: 1 } } }
+                - $ref: '#/components/schemas/Horario'
+                - { type: object, required: [data_evento, hora_inicio, hora_fim] }
+      responses:
+        '201': { $ref: '#/components/responses/Reserva' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+        '409': { $ref: '#/components/responses/Erro' }
+        '503': { $ref: '#/components/responses/Erro' }
+  /api/reservas/disponibilidade:
+    get:
+      tags: [Reservas]
+      summary: Blocos de 30 minutos de um spot num dia
+      parameters:
+        - { name: id_spot, in: query, required: true, schema: { type: integer } }
+        - { name: data, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Blocos do horário do spot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id_spot: { type: integer }
+                      data: { type: string, format: date }
+                      bloco_min: { type: integer, example: 30 }
+                      duracao_min_min: { type: integer }
+                      duracao_max_min: { type: integer }
+                      blocos:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            hora_inicio: { type: string, example: '15:00:00' }
+                            ocupado: { type: boolean }
+                            disponivel: { type: boolean, description: Pode ser reservado agora }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+        '503': { $ref: '#/components/responses/Erro' }
+  /api/reservas/artista/me:
+    get:
+      tags: [Reservas]
+      summary: As minhas reservas (artista)
+      parameters: [{ $ref: '#/components/parameters/Estado' }]
+      responses: *lista
+  /api/reservas/artista/{id_artista}:
+    get:
+      tags: [Reservas]
+      summary: Reservas de um artista
+      parameters:
+        - { name: id_artista, in: path, required: true, schema: { type: integer } }
+        - $ref: '#/components/parameters/Estado'
+      responses: *lista
+  /api/reservas/spot/{id_spot}:
+    get:
+      tags: [Reservas]
+      summary: Reservas de um spot
+      parameters:
+        - { name: id_spot, in: path, required: true, schema: { type: integer } }
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - $ref: '#/components/parameters/Estado'
+      responses: *lista
+  /api/reservas/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Reservas]
+      summary: Consultar reserva
+      responses:
+        '200': { $ref: '#/components/responses/Reserva' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Reservas]
+      summary: Reagendar (artista, até 24 h antes)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Horario' } } }
+      responses: &alterada
+        '200': { $ref: '#/components/responses/Reserva' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+        '409': { $ref: '#/components/responses/Erro' }
+        '503': { $ref: '#/components/responses/Erro' }
+    delete:
+      tags: [Reservas]
+      summary: Cancelar (artista até 24 h antes; Autarquia sempre, com motivo)
+      parameters:
+        - { name: motivo, in: query, description: Obrigatório para a Autarquia, schema: { type: string, maxLength: 255 } }
+      responses:
+        '200': { $ref: '#/components/responses/Reserva' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+        '409': { $ref: '#/components/responses/Erro' }
+
+  /api/notificacoes:
+    get:
+      tags: [Notificações]
+      summary: As minhas notificações (artista)
+      parameters:
+        - { name: por_ler, in: query, schema: { type: boolean } }
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+  /api/notificacoes/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [Notificações]
+      summary: Marcar como lida ou por ler
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [lida], properties: { lida: { type: boolean } } }
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+    delete:
+      tags: [Notificações]
+      summary: Apagar notificação
+      responses:
+        '204': { description: Apagada }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+
+  /internal/reservas/ativa:
+    get:
+      tags: [Interno]
+      summary: Reserva do artista a decorrer agora no spot, ou null
+      security: [{ internalKey: [] }]
+      parameters:
+        - { name: id_spot, in: query, required: true, schema: { type: integer } }
+        - { name: id_artista, in: query, required: true, schema: { type: integer } }
+      responses: &interno
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+  /internal/reservas/estatisticas:
+    get:
+      tags: [Interno]
+      summary: Totais por spot num período (relatórios)
+      security: [{ internalKey: [] }]
+      parameters:
+        - { name: de, in: query, required: true, schema: { type: string, format: date } }
+        - { name: ate, in: query, required: true, schema: { type: string, format: date } }
+      responses: *interno
+  /internal/notificacoes:
+    post:
+      tags: [Interno]
+      summary: Criar notificação (idempotente pela referência)
+      security: [{ internalKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id_artista, tipo, mensagem, referencia]
+              properties:
+                id_artista: { type: integer }
+                tipo: { type: string, maxLength: 50 }
+                mensagem: { type: string, maxLength: 500 }
+                referencia: { type: string, maxLength: 100, example: 'penalizacao:5' }
+      responses:
+        <<: *interno
+        '201': { $ref: '#/components/responses/Sucesso' }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+    internalKey: { type: apiKey, in: header, name: X-Internal-Key }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    Estado:
+      name: estado
+      in: query
+      description: Canceladas só para a Autarquia, fiscais ou o próprio artista
+      schema: { type: string, enum: [ativa, cancelada, todas], default: ativa }
+  responses:
+    Reserva:
+      description: Sucesso
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              data: { $ref: '#/components/schemas/Reserva' }
+    Reservas:
+      description: Lista de reservas
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              data: { type: array, items: { $ref: '#/components/schemas/Reserva' } }
+    Sucesso:
+      description: Sucesso
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              data: { description: Objeto, lista ou null }
+    Erro:
+      description: Erro
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string }
+              message: { type: string }
+              details:
+                type: object
+                nullable: true
+                additionalProperties: { type: array, items: { type: string } }
+  schemas:
+    Horario:
+      type: object
+      properties:
+        data_evento: { type: string, format: date, example: '2027-01-20' }
+        hora_inicio: { type: string, example: '15:00', description: À hora certa ou à meia hora }
+        hora_fim: { type: string, example: '16:00' }
+    Reserva:
+      allOf:
+        - type: object
+          properties:
+            id_reserva: { type: integer }
+            id_spot: { type: integer }
+            id_artista: { type: integer }
+            spot_local: { type: string }
+            nome_artista: { type: string }
+            data_emissao: { type: string, format: date }
+            estado: { type: string, enum: [ativa, cancelada] }
+            cancelada_em: { type: string, format: date-time, nullable: true }
+        - $ref: '#/components/schemas/Horario'

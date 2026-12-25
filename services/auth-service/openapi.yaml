@@ -1,0 +1,401 @@
+openapi: 3.0.3
+info:
+  title: SpotLight auth-service
+  version: 1.0.0
+  description: Contas, autenticação JWT (RS256), artistas, licenças e seguidores.
+servers:
+  - url: /
+tags:
+  - name: Autenticação
+  - name: Utilizadores
+  - name: Artistas e licenças
+  - name: Seguidores
+  - name: Interno
+    description: Só para outros microserviços. O gateway não expõe /internal.
+security:
+  - bearer: []
+
+paths:
+  /api/auth/register: &registo
+    post:
+      tags: [Autenticação]
+      summary: Registar conta (perfil utilizador)
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Registo' }
+      responses:
+        '201': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '409': { $ref: '#/components/responses/Erro' }
+  /api/auth/login: &login
+    post:
+      tags: [Autenticação]
+      summary: Autenticar e obter o token JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                email: { type: string, example: ana@example.com }
+                nome_utilizador: { type: string, description: Alternativa ao email }
+                password: { type: string }
+              example: { email: ana@example.com, password: segredo123 }
+      responses:
+        '200':
+          description: Token emitido
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  token: { type: string }
+                  token_type: { type: string, example: Bearer }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+
+  /api/utilizadores/login: *login
+  /api/utilizadores:
+    post:
+      tags: [Utilizadores]
+      summary: Registar conta (equivalente a /api/auth/register)
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Registo' }
+      responses:
+        '201': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '409': { $ref: '#/components/responses/Erro' }
+    get:
+      tags: [Utilizadores]
+      summary: Listar contas (admin)
+      parameters:
+        - { name: nome, in: query, schema: { type: string } }
+        - { name: username, in: query, schema: { type: string } }
+        - { name: tipo, in: query, schema: { $ref: '#/components/schemas/Tipo' } }
+      responses: &lidoAdmin
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+  /api/utilizadores/contas:
+    post:
+      tags: [Utilizadores]
+      summary: Criar conta de fiscal ou administrador (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Registo'
+                - type: object
+                  required: [tipo]
+                  properties:
+                    tipo: { type: string, enum: [fiscal, admin] }
+      responses: &criadoAdmin
+        '201': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+        '409': { $ref: '#/components/responses/Erro' }
+  /api/utilizadores/me:
+    get:
+      tags: [Utilizadores]
+      summary: Consultar o próprio perfil
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '401': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Utilizadores]
+      summary: Atualizar o próprio perfil
+      requestBody: { $ref: '#/components/requestBodies/Conta' }
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '409': { $ref: '#/components/responses/Erro' }
+  /api/utilizadores/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Utilizadores]
+      summary: Consultar conta (admin)
+      responses: &obtidoAdmin
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Utilizadores]
+      summary: Editar conta (admin)
+      requestBody: { $ref: '#/components/requestBodies/Conta' }
+      responses: &alteradoAdmin
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+        '409': { $ref: '#/components/responses/Erro' }
+    delete:
+      tags: [Utilizadores]
+      summary: Remover conta (admin)
+      responses: *alteradoAdmin
+  /api/utilizadores/{id}/role:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [Utilizadores]
+      summary: Mudar o perfil da conta (admin)
+      description: Para "artista" são obrigatórios os dados da licença, que fica logo aprovada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [tipo]
+                  properties:
+                    tipo: { $ref: '#/components/schemas/Tipo' }
+                - $ref: '#/components/schemas/Licenca'
+      responses:
+        <<: *alteradoAdmin
+        '503': { $ref: '#/components/responses/Erro' }
+
+  /api/artistas:
+    get:
+      tags: [Artistas e licenças]
+      summary: Listar artistas (público, sem dados de contacto)
+      security: []
+      parameters:
+        - { name: categoria_id, in: query, schema: { type: integer } }
+        - { name: estado_licenca, in: query, schema: { $ref: '#/components/schemas/EstadoLicenca' } }
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Artistas e licenças]
+      summary: Pedir licença de artista (perfil utilizador)
+      description: Valida a categoria no spots-service. A licença fica pendente até decisão da Autarquia.
+      requestBody: { $ref: '#/components/requestBodies/Licenca' }
+      responses:
+        <<: *criadoAdmin
+        '404': { $ref: '#/components/responses/Erro' }
+        '503': { $ref: '#/components/responses/Erro' }
+  /api/artistas/top:
+    get:
+      tags: [Artistas e licenças]
+      summary: Os 3 artistas com mais seguidores
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+  /api/artistas/me:
+    patch:
+      tags: [Artistas e licenças]
+      summary: Atualizar a própria licença (artista)
+      description: Mudar o número ou a validade devolve a licença ao estado pendente.
+      requestBody: { $ref: '#/components/requestBodies/Licenca' }
+      responses:
+        <<: *alteradoAdmin
+        '503': { $ref: '#/components/responses/Erro' }
+  /api/artistas/{id_artista}:
+    parameters: [{ $ref: '#/components/parameters/IdArtista' }]
+    get:
+      tags: [Artistas e licenças]
+      summary: Consultar artista (público)
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Artistas e licenças]
+      summary: Editar dados de artista (admin)
+      requestBody: { $ref: '#/components/requestBodies/Licenca' }
+      responses:
+        <<: *alteradoAdmin
+        '503': { $ref: '#/components/responses/Erro' }
+    delete:
+      tags: [Artistas e licenças]
+      summary: Remover o perfil de artista, mantendo a conta (admin)
+      responses: *obtidoAdmin
+  /api/artistas/{id_artista}/licenca:
+    parameters: [{ $ref: '#/components/parameters/IdArtista' }]
+    patch:
+      tags: [Artistas e licenças]
+      summary: Aprovar, rejeitar ou revogar licença (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado_licenca]
+              properties:
+                estado_licenca: { $ref: '#/components/schemas/EstadoLicenca' }
+                motivo: { type: string, description: Obrigatório ao rejeitar ou revogar }
+      responses: *obtidoAdmin
+  /api/artistas/{id_artista}/suspensao:
+    parameters: [{ $ref: '#/components/parameters/IdArtista' }]
+    delete:
+      tags: [Artistas e licenças]
+      summary: Levantar a suspensão da licença (admin)
+      responses: *obtidoAdmin
+
+  /api/seguidores:
+    get:
+      tags: [Seguidores]
+      summary: Artistas que sigo, ou seguidores de um artista
+      parameters:
+        - { name: id_utilizador, in: query, schema: { type: integer } }
+        - { name: id_artista, in: query, schema: { type: integer } }
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Seguidores]
+      summary: Seguir um artista
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id_artista]
+              properties:
+                id_artista: { type: integer }
+      responses: 
+        <<: *criadoAdmin
+        '404': { $ref: '#/components/responses/Erro' }
+  /api/seguidores/{id_artista}:
+    parameters: [{ $ref: '#/components/parameters/IdArtista' }]
+    delete:
+      tags: [Seguidores]
+      summary: Deixar de seguir um artista
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+        '409': { $ref: '#/components/responses/Erro' }
+
+  /internal/artistas/{id_artista}/licenca:
+    parameters: [{ $ref: '#/components/parameters/IdArtista' }]
+    get:
+      tags: [Interno]
+      summary: Saber se a licença é válida no dia da atuação
+      security: [{ internalKey: [] }]
+      parameters:
+        - { name: data, in: query, description: Por omissão é hoje, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Estado da licença
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id_artista: { type: integer }
+                      id_utilizador: { type: integer }
+                      nome_utilizador: { type: string }
+                      numero_licenca: { type: string }
+                      validade_licenca: { type: string, format: date }
+                      categoria_id: { type: integer }
+                      suspensa_ate: { type: string, format: date, nullable: true }
+                      valida: { type: boolean }
+                      motivo:
+                        type: string
+                        nullable: true
+                        enum: [licenca_pendente, licenca_rejeitada, licenca_revogada, licenca_suspensa, licenca_expirada, null]
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+  /internal/artistas/{id_artista}/suspensao:
+    parameters: [{ $ref: '#/components/parameters/IdArtista' }]
+    put:
+      tags: [Interno]
+      summary: Suspender a licença por penalização (idempotente)
+      security: [{ internalKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ate]
+              properties:
+                ate: { type: string, format: date, description: Último dia de suspensão (inclusive) }
+                id_penalizacao: { type: integer }
+      responses:
+        '200': { $ref: '#/components/responses/Sucesso' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+    internalKey: { type: apiKey, in: header, name: X-Internal-Key }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    IdArtista: { name: id_artista, in: path, required: true, schema: { type: integer, minimum: 1 } }
+  requestBodies:
+    Registo:
+      required: true
+      content: { application/json: { schema: { $ref: '#/components/schemas/Registo' } } }
+    Conta:
+      required: true
+      content: { application/json: { schema: { $ref: '#/components/schemas/Conta' } } }
+    Licenca:
+      required: true
+      content: { application/json: { schema: { $ref: '#/components/schemas/Licenca' } } }
+  responses:
+    Sucesso:
+      description: Sucesso
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              data: { description: Objeto ou lista }
+    Erro:
+      description: Erro
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string }
+              message: { type: string }
+              details:
+                type: object
+                nullable: true
+                additionalProperties: { type: array, items: { type: string } }
+  schemas:
+    Tipo: { type: string, enum: [utilizador, artista, fiscal, admin] }
+    EstadoLicenca: { type: string, enum: [pendente, aprovada, rejeitada, revogada] }
+    Conta:
+      type: object
+      properties:
+        email: { type: string, example: ana@example.com }
+        password: { type: string, minLength: 6, example: segredo123 }
+        nome_utilizador: { type: string, example: ana }
+        numero_telemovel: { type: string, pattern: '^\d{9}$', example: '912345678' }
+    Registo:
+      allOf:
+        - $ref: '#/components/schemas/Conta'
+        - type: object
+          required: [email, password, nome_utilizador]
+    Licenca:
+      type: object
+      properties:
+        numero_licenca: { type: string, pattern: '^LIC-.+', example: LIC-2027-001 }
+        validade_licenca: { type: string, format: date, example: '2027-12-31' }
+        categoria_id: { type: integer, example: 1 }

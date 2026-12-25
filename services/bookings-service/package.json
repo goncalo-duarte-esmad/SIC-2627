@@ -1,0 +1,23 @@
+{
+  "name": "bookings-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --env-file=.env --watch src/server.js",
+    "migrate": "node src/migrate.js",
+    "migrate:dev": "node --env-file=.env src/migrate.js",
+    "test": "node --test --test-concurrency=1 test/unit/*.test.js test/integration/*.test.js",
+    "test:unit": "node --test test/unit/*.test.js"
+  },
+  "dependencies": {
+    "@spotlight/common": "*",
+    "express": "^5.2.1",
+    "sequelize": "^6.37.8"
+  },
+  "devDependencies": {
+    "jsonwebtoken": "^9.0.3",
+    "supertest": "^7.3.2"
+  }
+}
