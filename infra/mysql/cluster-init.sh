@@ -7,7 +7,8 @@ export MYSQL_PWD
 for n in 1 2 3; do
   mysqladmin ping -h "mysql-$n" -uroot --silent || { echo "mysql-$n ainda não responde"; exit 1; }
 done
-mysqlsh --no-wizard --js --file /cluster/cluster.js
+# O my.cnf da imagem tem um socket em [client], e o shell ligar-se-ia a ele antes de correr o script.
+mysqlsh --no-defaults --no-wizard --js --file /cluster/cluster.js
 
 primario="$(mysql -h mysql-1 -uroot -Nse "SELECT MEMBER_HOST
   FROM performance_schema.replication_group_members WHERE MEMBER_ROLE = 'PRIMARY'")"

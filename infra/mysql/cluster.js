@@ -23,7 +23,8 @@ function obterCluster() {
   }
   shell.connect(nos[0])
   if (existe) return dba.rebootClusterFromCompleteOutage()
-  return dba.createCluster('spotlight')
+  // 0: um nó suspeito (5 s sem responder) é logo expulso, para eleger outro primário mais depressa.
+  return dba.createCluster('spotlight', { expelTimeout: 0 })
 }
 
 const cluster = obterCluster()

@@ -5,7 +5,8 @@
 x-deploy-mysql: &deploy-mysql
   replicas: 1
   endpoint_mode: dnsrr # o nome mysql-N resolve para o IP do próprio contentor
-  restart_policy: { condition: any, delay: 5s }
+  # O nó só volta depois de o grupo o ter expulsado; antes disso atrasaria a eleição.
+  restart_policy: { condition: any, delay: 15s }
   update_config: { order: stop-first }
   resources:
     limits: { memory: 1G }

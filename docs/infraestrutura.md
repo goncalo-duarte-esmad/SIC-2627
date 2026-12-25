@@ -172,7 +172,7 @@ A coleção tem 98 pedidos, que cobrem as 67 operações dos quatro OpenAPI. Cor
 | Gateway | Nada entra | 2 réplicas; entrada por qualquer máquina | Testado |
 | Serviços | Ver [efeito de cada falha](#efeito-de-cada-falha) | 2 réplicas sem estado; timeout, retry e circuit breaker | Testado |
 | MySQL, um nó | Todos respondem `503`; os dados ficam no volume | O Swarm reinicia-o. **Continua a ser um SPOF** | Testado |
-| MySQL, cluster | Elege outro primário em segundos; aguenta a perda de 1 nó em 3 | `stack.mysql-cluster.yml`, com 2 routers | **Só sintaxe validada** |
+| MySQL, cluster | Elege outro primário em segundos; aguenta a perda de 1 nó em 3 | `stack.mysql-cluster.yml`, com 2 routers | Testado com os 3 nós num só PC |
 | RabbitMQ, um nó | Os pedidos continuam; notificações de licença e penalização e auditoria ficam em espera | Eventos guardados na base de dados de quem os emite; filas prontas a replicar (quorum) | Testado |
 | Máquina | Perdem-se as réplicas que lá estavam | 3 máquinas; o Swarm recria-as nas outras | **Por testar** |
 | Managers do Swarm | Sem maioria não se escala nem se recuperam réplicas; o que corre continua | 3 managers: aguenta a perda de 1 | **Por testar** |
@@ -210,6 +210,18 @@ Num só PC, com o MySQL de um nó e 30 a 40 leituras por segundo:
 
 A última medição foi feita antes de os serviços esperarem 7 segundos ao sair, por isso é um limite pessimista. Parte dessas falhas são ligações que o gateway fecha ao ser substituído; os browsers normalmente repetem as leituras.
 
+### O que foi medido com o cluster MySQL
+
+Os três nós correram no mesmo PC, com cerca de 9 leituras e 5 reservas por segundo.
+
+| Ação | Resultado |
+|---|---|
+| Instalação de raiz | Pronta em cerca de 2 minutos, sem intervenção |
+| Matar o nó primário (2 vezes) | Leituras com `503` durante 6 a 7 s; reservas recuperam até 14 s; **nenhuma reserva aceite se perdeu**; o nó volta sozinho ao cluster |
+| Matar um nó secundário | 0 falhas |
+| Matar um router | 0 falhas |
+| Matar os 3 nós ao mesmo tempo | Fica em `503` até correr `docker service update --force spotlight_mysql-init`; volta 3 s depois, com todos os dados |
+
 ### Demonstrar uma falha
 
 Num terminal, `npm run carga -- --segundos 60`. Noutro:
@@ -222,7 +234,15 @@ docker service ps spotlight_auth-service       # mostra a falha e a substituta
 
 ## 6. Três máquinas
 
-> O cluster MySQL e o uso de várias máquinas foram escritos e a sua sintaxe validada, mas **nunca executados**. Testa-os antes da defesa.
+> O cluster MySQL foi testado num só PC. O uso de **várias máquinas nunca foi testado**: ensaia-o antes da defesa.
+
+Para correr o cluster num só PC, com cerca de 4 GB livres para o Docker, dá as três etiquetas à mesma máquina e salta para o passo 3, sem `--with-registry-auth`. Resiste à perda de um nó MySQL, mas não à da máquina.
+
+```bash
+docker node update --label-add mysql-1=true --label-add mysql-2=true --label-add mysql-3=true $(docker node ls -q)
+```
+
+O cluster começa com bases vazias: não usa os dados de `stack.mysql.yml`. Para trocar entre os dois, corre antes `docker stack rm spotlight`.
 
 Cada máquina do cluster MySQL precisa de cerca de 2 GB livres. Entre elas têm de estar abertas as portas 2377/tcp, 7946/tcp e udp, e 4789/udp.
 
