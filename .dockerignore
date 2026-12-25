@@ -3,6 +3,5 @@
 **/.venv
 .git
 apps
-legacy
 docs
 infra/secrets

@@ -38,6 +38,3 @@ infra/secrets/
 # Python
 .venv
 __pycache__
-
-# Monólito anterior: fica só no computador (tem cópias de dados e chaves antigas)
-/legacy/

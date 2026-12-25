@@ -3,7 +3,6 @@ import { createPinia } from 'pinia'
 
 import App from './App.vue'
 import router from './router'
-// useMainStore apagado
 
 import './css/main.css'
 
@@ -16,11 +15,6 @@ app.use(pinia)
 app.use(router)
 app.mount('#app')
 
-// Init main store apagado
-
-// Fetch sample data removido
-
-// Dark mode
 // Dark mode
 import { useDarkModeStore } from '@/stores/darkMode.js'
 

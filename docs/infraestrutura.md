@@ -50,7 +50,13 @@ docker stack deploy -c infra/stack.yml -c infra/stack.mysql.yml -c infra/stack.r
 
 Usa daí em diante sempre os mesmos ficheiros: um deploy sem o último desliga a mensageria nos serviços. Para a remover, faz esse deploy e depois `docker service rm spotlight_rabbitmq`. Eventos ainda não enviados ficam guardados até a voltares a ligar.
 
-A consola está em `http://localhost:15672`, com as credenciais de `infra/secrets/rabbitmq_utilizador.json`. As filas e o seu papel estão em [arquitetura](arquitetura.md#eventos-assíncronos-opcional). Em produção, não publiques esta porta.
+A consola está em `http://localhost:15672`, com as credenciais de `infra/secrets/rabbitmq_utilizador.json`. As filas estão na tabela abaixo. Em produção, não publiques esta porta.
+
+| Fila | Recebe | Efeito |
+|---|---|---|
+| `bookings.notificacoes` | `licenca.decidida`, `penalizacao.aplicada` | Notifica o artista |
+| `inspections.auditoria` | Todos os eventos | Histórico em `GET /api/relatorios/auditoria` |
+| `spotlight.falhados` | Mensagens que não foi possível tratar | Espera por análise manual |
 
 As mensagens que não foi possível tratar ficam na fila `spotlight.falhados`. Na consola, *Get messages* mostra o conteúdo e o motivo.
 
@@ -67,7 +73,7 @@ docker volume rm spotlight_rabbitmq  # só se usaste a mensageria
 | Variável | Omissão | Uso |
 |---|---|---|
 | `TAG` | `1.0` | Versão das imagens |
-| `REGISTRY` | vazio | Prefixo do registo, ex.: `ghcr.io/lukom-rgb/` |
+| `REGISTRY` | vazio | Prefixo do registo, ex.: `ghcr.io/goncalo-duarte-esmad/` |
 | `HTTP_PORT`, `HTTPS_PORT` | `3000`, `3443` | Portas públicas |
 | `LOG_LEVEL` | `info` | Nível mínimo dos logs |
 | `SEED_DEMO` | `true` | Dados de demonstração; `false` em produção |
@@ -164,7 +170,7 @@ A coleção tem 98 pedidos, que cobrem as 67 operações dos quatro OpenAPI. Cor
 | Componente | Se falhar | Mitigação | Estado |
 |---|---|---|---|
 | Gateway | Nada entra | 2 réplicas; entrada por qualquer máquina | Testado |
-| Serviços | Ver [arquitetura](arquitetura.md#o-que-acontece-quando-um-serviço-falha) | 2 réplicas sem estado; timeout, retry e circuit breaker | Testado |
+| Serviços | Ver [efeito de cada falha](#efeito-de-cada-falha) | 2 réplicas sem estado; timeout, retry e circuit breaker | Testado |
 | MySQL, um nó | Todos respondem `503`; os dados ficam no volume | O Swarm reinicia-o. **Continua a ser um SPOF** | Testado |
 | MySQL, cluster | Elege outro primário em segundos; aguenta a perda de 1 nó em 3 | `stack.mysql-cluster.yml`, com 2 routers | **Só sintaxe validada** |
 | RabbitMQ, um nó | Os pedidos continuam; notificações de licença e penalização e auditoria ficam em espera | Eventos guardados na base de dados de quem os emite; filas prontas a replicar (quorum) | Testado |
@@ -177,6 +183,15 @@ A coleção tem 98 pedidos, que cobrem as 67 operações dos quatro OpenAPI. Cor
 **Num só PC não há alta disponibilidade.** As réplicas protegem contra a falha de um processo, não da máquina. Todos os contentores partilham o mesmo disco, energia e Docker. Isto deve ser dito na defesa.
 
 A replicação também não substitui cópias de segurança: um `DELETE` errado é replicado em milissegundos. As cópias automáticas estão por fazer.
+
+### Efeito de cada falha
+
+| Em baixo | Deixa de funcionar | Continua |
+|---|---|---|
+| auth | Login, novas reservas | Mapa, consultar e cancelar reservas com token válido |
+| spots | Mapa, disponibilidade, novas reservas, pedidos de licença, novas ocorrências | Login, consultar e cancelar reservas |
+| bookings | Reservas, notificações, relatório de utilização | Login, mapa, ocorrências, penalizações |
+| inspections | Fiscalização, relatórios | Todo o percurso do artista |
 
 ### O que foi medido
 
@@ -221,7 +236,7 @@ Cada máquina do cluster MySQL precisa de cerca de 2 GB livres. Entre elas têm 
    ```
 2. Publica as imagens num registo a que todas cheguem:
    ```bash
-   export REGISTRY=ghcr.io/lukom-rgb/
+   export REGISTRY=ghcr.io/goncalo-duarte-esmad/
    docker login ghcr.io
    npm run imagens
    docker compose -f infra/stack.yml push

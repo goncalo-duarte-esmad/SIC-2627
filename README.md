@@ -6,8 +6,8 @@ Projeto final de Serviços e Interfaces para a Cloud, FMAD/UTP, 2026/2027, Grupo
 | Perfil | Cliente | O que faz |
 |---|---|---|
 | Autarquia (`admin`) | Web | Define spots e regras, aprova licenças, consulta relatórios |
-| Artista (`artista`) | Mobile | Consulta o mapa e a disponibilidade, reserva e cancela |
-| Fiscal (`fiscal`) | Mobile | Confirma licença e reserva no local, regista ocorrências e penalizações |
+| Artista (`artista`) | Web | Consulta o mapa e a disponibilidade, reserva e cancela |
+| Fiscal (`fiscal`) | Web (ocorrências) e API | Confirma licença e reserva no local, regista ocorrências e penalizações |
 
 Uma conta nova começa como `utilizador`: pode seguir artistas e pedir licença.
 
@@ -22,8 +22,6 @@ Uma conta nova começa como `utilizador`: pode seguir artistas e pedir licença.
 
 ## Documentação
 
-- [Relatório final](docs/relatorio-final.md): requisitos, decisões, comparação com o monólito e uso de IA
-- [Arquitetura](docs/arquitetura.md): divisão em serviços, tecnologias, padrões, eventos e acoplamento
 - [Diagramas](docs/diagramas.md): arquitetura e sequências
 - [Infraestrutura](docs/infraestrutura.md): Swarm, escala, logs, pontos únicos de falha
 
@@ -234,22 +232,20 @@ npm install
 npm run dev
 ```
 
-A web envia `/api` para `localhost:3000`. A aplicação móvel está em [spotlight-mobile](https://github.com/LUKOM-rgb/spotlight-mobile).
+A web envia `/api` para `localhost:3000`.
 
-A web já usa a nova API: o artista pede a licença e reserva, e a Autarquia decide licenças, gere spots e regras e cancela reservas com motivo (em **Perfil** e **Spots**).
+O artista pede a licença e reserva, e a Autarquia decide licenças, gere spots e regras e cancela reservas com motivo (em **Perfil** e **Spots**).
 
-**Por fazer:** o mobile ainda usa a API anterior em dois pontos. Reservar é agora `POST /api/reservas` com `id_spot` no corpo (antes, `POST /api/reservas/{id_spot}`), e consultar reservas exige token.
+A validação de presenças, as penalizações, as notificações, os relatórios e a criação de contas de fiscais não têm ecrã: usam-se pelo Swagger ou pelo Postman.
 
 ## Estrutura
 
 ```
-apps/web/          Aplicação web da Autarquia (Vue)
+apps/web/          Aplicação web (Vue)
 gateway/           Ponto de entrada (Nginx)
 services/          Um diretório por microserviço, com testes unitários e de integração
 packages/common/   Código técnico partilhado pelos serviços Node.js, sem regras de negócio
 infra/             Stack do Docker Swarm, MySQL, RabbitMQ, segredos e scripts
-docs/              Relatório, arquitetura, diagramas, infraestrutura e coleção Postman
+docs/              Diagramas, infraestrutura e coleção Postman
 tests/e2e/         Teste ponta a ponta
 ```
-
-A versão anterior, em monólito, está em [project-spotlight](https://github.com/LUKOM-rgb/project-spotlight).
